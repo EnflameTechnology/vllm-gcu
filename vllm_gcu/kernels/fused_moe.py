@@ -346,5 +346,6 @@ if m := sys.modules.get("vllm.model_executor.layers.fused_moe", None):
     m.grouped_topk = grouped_topk
 if m := sys.modules.get("vllm.model_executor.layers.fused_moe.fused_moe", None):
     m.grouped_topk = grouped_topk
+    m.vllm_topk_softmax = vllm_topk_softmax
 if m := sys.modules.get("vllm.model_executor.layers.fused_moe.layer", None):
     m.grouped_topk = grouped_topk
