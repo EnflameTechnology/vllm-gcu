@@ -7,6 +7,10 @@ from vllm.model_executor.layers.fused_moe.modular_kernel import (
     _chunk_scales, _moe_problem_size, prod, _resize_cache,
     count_expert_num_tokens, ExpertTokensMetadata, FusedMoEPrepareAndFinalize,
     FusedMoEPermuteExpertsUnpermute, SharedResizableBuffer)
+from vllm.model_executor.layers.fused_moe.prepare_finalize import (
+    MoEPrepareAndFinalizeNoEP)
+from vllm.model_executor.layers.fused_moe.topk_weight_and_reduce import (
+    TopKWeightAndReduceNoOP)
 from vllm.utils import cdiv
 import vllm_gcu.envs as gcu_envs
 from vllm_gcu.kernels.modular_experts import TritonExpertsPad
@@ -442,6 +446,18 @@ class FusedMoEModularKernel(torch.nn.Module):
                 expert_tokens_meta=expert_tokens_meta,
                 apply_router_weight_on_input=apply_router_weight_on_input,
             )
+
+        # Fast path: NoEP + TopKWeightAndReduceNoOP without shared_experts
+        # already stores the final reduced output in fused_out, avoiding
+        # redundant output.fill_(0) and DtoD copy.
+        if (isinstance(self.prepare_finalize, MoEPrepareAndFinalizeNoEP)
+                and self.shared_experts is None
+                and not self.prepare_finalize.supports_async()
+                and not dbo_enabled()
+                and isinstance(
+                    self.fused_experts.finalize_weight_and_reduce_impl(),
+                    TopKWeightAndReduceNoOP)):
+            return fused_out
 
         # NOTE: a1 and a1q might be same buffer with output if inplace
         if hasattr(self.prepare_finalize, 'set_shared_experts'):
